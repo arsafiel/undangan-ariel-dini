@@ -135,6 +135,17 @@ html,body{height:100%;overflow:hidden}
 main{height:100svh;overflow:hidden}
 main>section{display:none!important;height:100svh;min-height:100svh;max-height:100svh;overflow-y:auto;overscroll-behavior:contain;padding-bottom:105px!important}
 main>section.active{display:block!important}
+/* Subtle page transitions: soft fade and upward movement */
+main>section.active{animation:pageEnter .52s cubic-bezier(.22,.7,.25,1) both}
+@keyframes pageEnter{
+  from{opacity:0;transform:translateY(13px)}
+  to{opacity:1;transform:translateY(0)}
+}
+.page-navigation button,.open-invite,.gift-button{transition:transform .22s ease,filter .22s ease,background-color .22s ease,opacity .22s ease}
+.page-navigation button:active,.open-invite:active,.gift-button:active{transform:scale(.975)}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
 main>section.cover.active{display:grid!important}
 main>section.cover{padding-bottom:42px!important}
 main>section.intro,main>section.event,main>section.countdown,main>section.rsvp,main>section.gift,main>section.closing{width:100%;max-width:none;margin:0;padding-left:22px;padding-right:22px}
@@ -227,7 +238,7 @@ main>section:not(.cover)>*{position:relative;z-index:1}
       <h2>Assalamu’alaikum<br><i>Warahmatullahi Wabarakatuh</i></h2>
       <p class="body-copy">Dengan memohon rahmat dan ridha Allah SWT, kami bermaksud menyelenggarakan acara pernikahan kami. Merupakan suatu kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.</p>
       <div class="names">
-        <div class="couple-detail"><span>THE GROOM</span><strong>Moh Ariel Firdaus Hasan, S.Pd.</strong><small>Putra dari Bapak Wawang Adi Darma, S.T., M.Kom.<br>dan Ibu Leily Fadillah, S.H.I.</small></div>
+        <div class="couple-detail"><span>THE GROOM</span><strong>Moh Ariel Firdaus Hasan, S.Pd.</strong><small>Putra dari Bapak Wawang Adi Darma<br>dan Ibu Leily Fadillah</small></div>
         <b class="ampersand">&amp;</b>
         <div class="couple-detail"><span>THE BRIDE</span><strong>Dini Gustiani AR, S.Pd.</strong><small>Putri dari Bapak Ade Apriansyah<br>dan Ibu Lilih Haliyah</small></div>
       </div>
