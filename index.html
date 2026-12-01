@@ -283,7 +283,7 @@ main>section:not(.cover)>*{position:relative;z-index:1}
           <input id="inviteCode" type="text" maxlength="30" autocomplete="off" placeholder="Masukkan kode undangan">
           <button class="gold-button" id="checkCode" type="button">Periksa Kode</button>
         </div>
-        <p class="tiny-note">Untuk mencoba demo, gunakan kode <strong>ARIEL5</strong> (keluarga, 5 orang) atau <strong>TAMU1</strong> (undangan individu). Kode lain akan ditolak.</p>
+        <p class="tiny-note">Masukkan kode RSVP yang diberikan bersama undangan Anda. Nama penerima akan ditampilkan sesuai data undangan.</p>
         <p id="codeStatus" class="form-status" role="status"></p>
       </div>
       <div id="guestPanel" class="guest-panel hidden">
@@ -301,13 +301,11 @@ main>section:not(.cover)>*{position:relative;z-index:1}
         </div>
         <div id="guestList" class="guest-list"></div>
         <p class="deadline-note">Batas akhir konfirmasi: <strong>20 Desember 2026</strong></p>
-        <label for="guestMessage">Ucapan dan doa <em>(opsional)</em></label>
-        <textarea id="guestMessage" rows="3" maxlength="500" placeholder="Tuliskan ucapan dan doa terbaik..."></textarea>
         <button class="gold-button submit-button" id="saveRsvp" type="button">Simpan Konfirmasi</button>
         <p id="saveStatus" class="form-status" role="status"></p>
         <button class="text-button" id="changeCode" type="button">Gunakan kode undangan lain</button>
       </div>
-      <p class="tiny-note">Versi percobaan: data contoh disimpan sementara di browser perangkat ini. Belum terhubung ke database online.</p>
+      <p class="tiny-note">Konfirmasi kehadiran tersimpan secara online dan dapat diperbarui menggunakan kode undangan yang sama hingga batas waktu konfirmasi.</p>
     </section>
 
     <section class="gift section">
@@ -424,129 +422,189 @@ $("copyAccount").addEventListener("click", async () => {
   catch { $("copyAccount").textContent = "Salin manual: 901666580058"; }
 });
 
-// DATA DEMO SEMENTARA — nanti diganti dengan pencarian ke Google Apps Script.
-const DEMO_INVITATIONS = {
-  "ARIEL5": {
-    type: "Keluarga", title: "Keluarga Bapak Ahmad",
-    guests: ["Bapak Ahmad", "Ibu Siti", "Fahri", "Fauzan", "Fadli"]
-  },
-  "TAMU1": {
-    type: "Individu", title: "Undangan untuk Zulfa",
-    guests: ["Zulfa"]
-  }
-};
+// RSVP ONLINE — terhubung ke Google Apps Script dan Google Sheets.
+const RSVP_API = "https://script.google.com/macros/s/AKfycbwPV-e6vgyHFlw36ppDFZ_9D4vvpEWxc4l3ZlMaSK4f-l4uBxq3SPguSF91RA0Dv0a-/exec";
 let activeCode = "";
+let activeInvitation = null;
 const RSVP_DEADLINE = new Date("2026-12-20T23:59:59+07:00").getTime();
 
-function loadDemoResponse(code) {
-  try { return JSON.parse(localStorage.getItem("rsvp-demo-" + code) || "{}"); }
-  catch { return {}; }
+function callRsvpApi(params) {
+  return new Promise((resolve, reject) => {
+    const callbackName = "rsvpCallback_" + Date.now() + "_" + Math.floor(Math.random() * 100000);
+    const script = document.createElement("script");
+    const query = new URLSearchParams({...params, callback: callbackName});
+    const timeout = setTimeout(() => {
+      cleanup();
+      reject(new Error("Koneksi terlalu lama. Periksa internet lalu coba lagi."));
+    }, 20000);
+
+    function cleanup() {
+      clearTimeout(timeout);
+      delete window[callbackName];
+      if (script.parentNode) script.parentNode.removeChild(script);
+    }
+
+    window[callbackName] = data => {
+      cleanup();
+      resolve(data);
+    };
+    script.onerror = () => {
+      cleanup();
+      reject(new Error("Tidak dapat menghubungi server RSVP. Coba beberapa saat lagi."));
+    };
+    script.src = RSVP_API + "?" + query.toString();
+    document.body.appendChild(script);
+  });
 }
 
-function renderGuests(invitation, code) {
+function renderGuests(invitation) {
   const list = $("guestList");
   list.replaceChildren();
-  const saved = loadDemoResponse(code);
-  invitation.guests.forEach((name, index) => {
+
+  invitation.guests.forEach((guest, index) => {
     const row = document.createElement("div");
     row.className = "guest-row";
+
     const title = document.createElement("strong");
-    title.textContent = name;
+    title.textContent = guest.name;
     row.appendChild(title);
+
     const options = document.createElement("div");
     options.className = "guest-options";
-    ["Hadir", "Tidak Hadir"].forEach((value) => {
+
+    ["Hadir", "Tidak Hadir"].forEach(value => {
       const label = document.createElement("label");
       label.className = "guest-option";
+
       const radio = document.createElement("input");
       radio.type = "radio";
       radio.name = "guest-" + index;
       radio.value = value;
-      radio.checked = saved[index] === value;
+      radio.checked = guest.status === value;
+
       const text = document.createElement("span");
       text.textContent = value;
       label.append(radio, text);
       options.appendChild(label);
     });
+
     row.appendChild(options);
     list.appendChild(row);
   });
-  $("guestTypeLabel").textContent = invitation.type === "Keluarga" ? "UNDANGAN KELUARGA" : "UNDANGAN INDIVIDU";
-  $("guestGroupName").textContent = invitation.title;
+
+  $("guestTypeLabel").textContent =
+    invitation.type === "Keluarga" ? "UNDANGAN KELUARGA" : "UNDANGAN INDIVIDU";
+  $("guestGroupName").textContent = invitation.invitation;
   $("guestInstruction").textContent = invitation.type === "Keluarga"
-    ? "Sebagai perwakilan keluarga, silakan pilih status kehadiran setiap anggota keluarga. Anda dapat menyimpan sebagian jawaban dan memperbaruinya sebelum batas waktu."
+    ? "Sebagai perwakilan keluarga, silakan pilih status kehadiran setiap anggota. Anda dapat menyimpan sebagian jawaban dan melanjutkannya nanti."
     : "Silakan pilih status kehadiran Anda.";
+
   $("attendanceNoticeText").textContent = invitation.type === "Keluarga"
     ? "Mohon maaf, undangan ini berlaku khusus bagi anggota keluarga yang namanya tercantum di atas. Demi kenyamanan bersama, kami belum dapat menerima kehadiran anggota keluarga atau tamu tambahan di luar daftar tersebut. Terima kasih atas pengertian dan perhatian Anda."
-    : "Mohon maaf, undangan ini diperuntukkan khusus bagi " + invitation.guests[0] + ". Demi kenyamanan bersama, kami belum dapat menerima kehadiran pendamping atau tamu tambahan. Terima kasih atas pengertian dan perhatian Anda.";
-  $("guestMessage").value = saved.message || "";
+    : "Mohon maaf, undangan ini diperuntukkan khusus bagi " + invitation.guests[0].name + ". Demi kenyamanan bersama, kami belum dapat menerima kehadiran pendamping atau tamu tambahan. Terima kasih atas pengertian dan perhatian Anda.";
+
 }
 
-$("checkCode").addEventListener("click", () => {
+$("checkCode").addEventListener("click", async () => {
   const code = $("inviteCode").value.trim().toUpperCase();
-  const invitation = DEMO_INVITATIONS[code];
   $("codeStatus").textContent = "";
   $("saveStatus").textContent = "";
+
   if (!code) {
     $("codeStatus").textContent = "Silakan masukkan kode undangan terlebih dahulu.";
     return;
   }
-  if (!invitation) {
-    $("guestPanel").classList.add("hidden");
-    $("codeStatus").textContent = "Kode undangan tidak ditemukan. Periksa kembali kode dari pesan WhatsApp Anda.";
-    return;
+
+  $("checkCode").disabled = true;
+  $("checkCode").textContent = "Memeriksa...";
+
+  try {
+    const result = await callRsvpApi({action: "lookup", code});
+
+    if (!result.success) {
+      $("guestPanel").classList.add("hidden");
+      $("codeStatus").textContent = result.message || "Kode undangan tidak ditemukan.";
+      return;
+    }
+
+    activeCode = code;
+    activeInvitation = result;
+    renderGuests(result);
+    $("guestPanel").classList.remove("hidden");
+    $("codePanel").classList.add("hidden");
+    $("guestPanel").scrollIntoView({behavior: "smooth", block: "center"});
+  } catch (error) {
+    $("codeStatus").textContent = error.message;
+  } finally {
+    $("checkCode").disabled = false;
+    $("checkCode").textContent = "Periksa Kode";
   }
-  activeCode = code;
-  renderGuests(invitation, code);
-  $("guestPanel").classList.remove("hidden");
-  $("codePanel").classList.add("hidden");
-  $("guestPanel").scrollIntoView({behavior:"smooth",block:"center"});
 });
 
 $("inviteCode").addEventListener("keydown", e => {
-  if (e.key === "Enter") { e.preventDefault(); $("checkCode").click(); }
+  if (e.key === "Enter") {
+    e.preventDefault();
+    $("checkCode").click();
+  }
 });
 
 $("changeCode").addEventListener("click", () => {
   activeCode = "";
+  activeInvitation = null;
   $("guestPanel").classList.add("hidden");
   $("codePanel").classList.remove("hidden");
   $("codeStatus").textContent = "";
   $("inviteCode").value = "";
-  $("codePanel").scrollIntoView({behavior:"smooth",block:"center"});
+  $("codePanel").scrollIntoView({behavior: "smooth", block: "center"});
 });
 
-$("saveRsvp").addEventListener("click", () => {
-  const invitation = DEMO_INVITATIONS[activeCode];
-  if (!invitation) return;
+$("saveRsvp").addEventListener("click", async () => {
+  if (!activeInvitation || !activeCode) return;
+
   if (Date.now() > RSVP_DEADLINE) {
     $("saveStatus").textContent = "Masa konfirmasi telah berakhir pada 20 Desember 2026.";
     return;
   }
-  const choices = {};
-  let incomplete = false;
-  invitation.guests.forEach((_, index) => {
+
+  const data = [];
+  activeInvitation.guests.forEach((guest, index) => {
     const selected = document.querySelector('input[name="guest-' + index + '"]:checked');
-    if (!selected) incomplete = true;
-    else choices[index] = selected.value;
+    if (selected) data.push({id: guest.id, status: selected.value});
   });
-  if (incomplete) {
-    $("saveStatus").textContent = "Masih ada anggota yang belum dipilih status kehadirannya. Silakan lengkapi atau pilih Tidak Hadir.";
+
+  if (data.length === 0) {
+    $("saveStatus").textContent = "Pilih setidaknya satu status kehadiran sebelum menyimpan.";
     return;
   }
-  choices.message = $("guestMessage").value.trim();
-  choices.updatedAt = new Date().toISOString();
-  try {
-    localStorage.setItem("rsvp-demo-" + activeCode, JSON.stringify(choices));
-    $("saveStatus").textContent = "Konfirmasi tersimpan di perangkat ini. Anda masih dapat memperbaruinya sebelum 20 Desember 2026.";
-  } catch {
-    $("saveStatus").textContent = "Browser tidak mengizinkan penyimpanan demo. Coba gunakan Chrome.";
-  }
-});
 
-$("copyAccount").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText("901666580058"); $("copyAccount").textContent = "Nomor rekening tersalin"; }
-  catch { $("copyAccount").textContent = "Salin manual: 901666580058"; }
+  $("saveRsvp").disabled = true;
+  $("saveRsvp").textContent = "Menyimpan...";
+
+  try {
+    const result = await callRsvpApi({
+      action: "save",
+      code: activeCode,
+      data: JSON.stringify(data)
+    });
+
+    if (!result.success) {
+      $("saveStatus").textContent = result.message || "Konfirmasi belum berhasil disimpan.";
+      return;
+    }
+
+    // Ambil ulang data dari server agar status yang tersimpan tampil sesuai database.
+    const refreshed = await callRsvpApi({action: "lookup", code: activeCode});
+    if (refreshed.success) {
+      activeInvitation = refreshed;
+      renderGuests(refreshed);
+    }
+    $("saveStatus").textContent = "Konfirmasi berhasil tersimpan. Anda dapat kembali menggunakan kode yang sama untuk memperbarui jawaban.";
+  } catch (error) {
+    $("saveStatus").textContent = error.message;
+  } finally {
+    $("saveRsvp").disabled = false;
+    $("saveRsvp").textContent = "Simpan Konfirmasi";
+  }
 });
 
   </script>
